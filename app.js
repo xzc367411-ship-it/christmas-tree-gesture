@@ -1,6 +1,7 @@
 // StarWish 3D Christmas Tree v3.1 — Sketching Reveal & Winter Twilight Edition
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -144,7 +145,13 @@ class ChristmasTreeApp {
     this.renderer.setSize(width, height);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.toneMappingExposure = 1.05;
+
+    // Procedural IBL environment so metallic baubles and satin gifts reflect warm highlights
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.72;
+    pmrem.dispose();
 
     this.controls = new OrbitControls(this.camera, this.canvas);
     this.controls.enableDamping = true;
@@ -179,9 +186,13 @@ class ChristmasTreeApp {
     rimLight.position.set(-10, 8, -11);
     this.scene.add(rimLight);
 
-    const fillLight = new THREE.PointLight('#f5d08a', 12, 28);
-    fillLight.position.set(-4, -0.5, 6);
+    const fillLight = new THREE.PointLight('#fff0d4', 36, 40);
+    fillLight.position.set(0, 3.2, 13);
     this.scene.add(fillLight);
+
+    const floorKey = new THREE.PointLight('#ffe0a3', 24, 24);
+    floorKey.position.set(0, 1.2, 5.5);
+    this.scene.add(floorKey);
   }
 
   #createAuroraSky() {
@@ -559,19 +570,19 @@ class ChristmasTreeApp {
 
   #createBaubles() {
     const count = 96;
-    const geom = new THREE.SphereGeometry(0.16, 24, 24);
+    const geom = new THREE.SphereGeometry(0.21, 24, 24);
     const mat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
-      metalness: 0.94,
-      roughness: 0.12,
-      emissive: '#221500',
-      emissiveIntensity: 0.25,
+      metalness: 0.85,
+      roughness: 0.14,
+      emissive: '#3b2408',
+      emissiveIntensity: 0.35,
     });
 
     this.baubles = new THREE.InstancedMesh(geom, mat, count);
     this.baubleData = [];
     const dummy = new THREE.Object3D();
-    const palette = ['#f5d08a', '#c93b52', '#108962', '#f1f5f9', '#e5b869'];
+    const palette = ['#ffd98a', '#e63e5c', '#18a877', '#f8fafc', '#f0b85b'];
 
     for (let i = 0; i < count; i++) {
       const t = 0.12 + Math.random() * 0.84;
@@ -680,33 +691,39 @@ class ChristmasTreeApp {
   }
 
   #createGifts() {
-    // Luxury muted palette: obsidian, emerald velvet, burgundy silk, champagne, slate
-    const giftColors = ['#182226', '#0d4a36', '#6b182e', '#9c7838', '#1e293b', '#3f1d2b'];
+    // Rich jewel-toned satin gift boxes with glowing gold ribbons & bows
+    const giftColors = ['#a61b34', '#157a54', '#c9933b', '#1e4e8c', '#7a2048', '#d9cfc1'];
     const count = 12;
 
     for (let i = 0; i < count; i++) {
       const group = new THREE.Group();
-      const w = 0.52 + Math.random() * 0.42;
-      const h = 0.38 + Math.random() * 0.42;
-      const d = 0.52 + Math.random() * 0.42;
+      const w = 0.62 + Math.random() * 0.42;
+      const h = 0.46 + Math.random() * 0.42;
+      const d = 0.62 + Math.random() * 0.42;
 
+      const col = giftColors[i % giftColors.length];
       const boxMat = new THREE.MeshStandardMaterial({
-        color: giftColors[i % giftColors.length],
-        metalness: 0.45,
-        roughness: 0.42,
+        color: col,
+        emissive: col,
+        emissiveIntensity: 0.16,
+        metalness: 0.25,
+        roughness: 0.32,
       });
       group.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat));
 
       const ribbonMat = new THREE.MeshStandardMaterial({
-        color: '#f5d08a',
-        emissive: '#5c4314',
-        emissiveIntensity: 0.25,
-        metalness: 0.9,
-        roughness: 0.16,
+        color: '#ffe099',
+        emissive: '#b57c18',
+        emissiveIntensity: 0.55,
+        metalness: 0.85,
+        roughness: 0.18,
       });
-      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, h + 0.02, 0.065), ribbonMat);
-      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.065, h + 0.02, d + 0.02), ribbonMat);
-      group.add(rib1, rib2);
+      const rib1 = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, h + 0.03, 0.08), ribbonMat);
+      const rib2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, h + 0.03, d + 0.03), ribbonMat);
+      const bow = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.032, 8, 20), ribbonMat);
+      bow.position.y = h * 0.5 + 0.05;
+      bow.rotation.x = Math.PI / 2.2;
+      group.add(rib1, rib2, bow);
 
       const angle = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.22;
       const radius = 2.7 + Math.random() * 2.2;
