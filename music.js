@@ -1,6 +1,6 @@
 /**
  * Procedural Web Audio synthesizer for "Merry Christmas, Mr. Lawrence"
- * (Ryuichi Sakamoto-inspired celesta/piano motif + warm pad).
+ * (Ryuichi Sakamoto — Fmaj7 - G - Am7 - Em7 ostinato & main theme).
  */
 export class MusicBox {
   constructor() {
@@ -9,33 +9,31 @@ export class MusicBox {
     this.playing = false;
     this.step = 0;
 
-    // Iconic "Merry Christmas, Mr. Lawrence" motif (MIDI notes, 0 = sustain/rest)
-    // Section A: Ostinato + signature melody in F minor / Ab major
+    // Signature ostinato + main melody in A minor / C major (MIDI notes)
+    // D5=74, E5=76, C5=72, G5=79, A4=69, G4=67
     this.melody = [
-      // Bar 1-2: signature rising/falling motif
-      72, 67, 65, 67, 72, 67, 65, 67,
-      72, 67, 65, 67, 75, 72, 70, 68,
-      // Bar 3-4: expressive phrase
-      77, 0, 75, 72, 70, 72, 68, 0,
-      67, 68, 70, 72, 68, 67, 65, 0,
-      // Bar 5-6: soaring variation
-      72, 67, 65, 67, 72, 67, 65, 67,
-      75, 72, 70, 68, 77, 75, 72, 70,
-      // Bar 7-8: gentle resolution
-      80, 0, 79, 77, 75, 72, 70, 68,
-      67, 0, 65, 67, 65, 0, 0, 0,
+      // Section A: Iconic ostinato (Fmaj7 - G - Am7 - Em7)
+      74, 69, 67, 69, 74, 69, 67, 69,
+      74, 69, 67, 69, 74, 69, 67, 69,
+      76, 69, 67, 69, 76, 69, 67, 69,
+      74, 69, 67, 69, 72, 69, 67, 69,
+      // Section B: Soaring theme
+      74, 76, 69, 67, 69, 74, 76, 69,
+      79, 76, 74, 72, 74, 76, 74, 72,
+      76, 69, 67, 69, 76, 74, 72, 69,
+      74, 72, 69, 67, 69, 0, 67, 0,
     ];
 
-    // Warm low bass notes every 8 steps
+    // Warm chord root bass (F2 - G2 - A2 - E2)
     this.bass = [
-      41, 0, 0, 0, 0, 0, 0, 0, // F2
-      44, 0, 0, 0, 0, 0, 0, 0, // Ab2
-      46, 0, 0, 0, 0, 0, 0, 0, // Bb2
-      48, 0, 0, 0, 43, 0, 0, 0, // C3 -> G2
-      41, 0, 0, 0, 0, 0, 0, 0, // F2
-      44, 0, 0, 0, 0, 0, 0, 0, // Ab2
-      49, 0, 0, 0, 46, 0, 0, 0, // Db3 -> Bb2
-      48, 0, 0, 0, 41, 0, 0, 0, // C3 -> F2
+      41, 0, 48, 0, 57, 0, 0, 0, // Fmaj7
+      43, 0, 50, 0, 59, 0, 0, 0, // G
+      45, 0, 52, 0, 60, 0, 0, 0, // Am7
+      40, 0, 47, 0, 55, 0, 0, 0, // Em7
+      41, 0, 48, 0, 57, 0, 0, 0, // Fmaj7
+      43, 0, 50, 0, 59, 0, 0, 0, // G
+      45, 0, 52, 0, 60, 0, 0, 0, // Am7
+      40, 0, 47, 0, 55, 0, 0, 0, // Em7
     ];
   }
 
@@ -63,7 +61,7 @@ export class MusicBox {
       this.ctx.resume().catch(() => {});
     }
     this.playing = true;
-    this.timer = window.setInterval(() => this.#tick(), 310);
+    this.timer = window.setInterval(() => this.#tick(), 260);
   }
 
   resumeIfNeeded() {
@@ -94,7 +92,7 @@ export class MusicBox {
     osc.frequency.setValueAtTime(freq, now);
 
     gain.gain.setValueAtTime(0.0008, now);
-    gain.gain.linearRampToValueAtTime(peakGain, now + 0.025);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0006, now + duration);
 
     osc.connect(gain);
@@ -108,12 +106,12 @@ export class MusicBox {
       overtone.type = 'triangle';
       overtone.frequency.setValueAtTime(freq * 2, now);
       oGain.gain.setValueAtTime(0.0005, now);
-      oGain.gain.linearRampToValueAtTime(peakGain * 0.25, now + 0.02);
-      oGain.gain.exponentialRampToValueAtTime(0.0005, now + duration * 0.55);
+      oGain.gain.linearRampToValueAtTime(peakGain * 0.24, now + 0.015);
+      oGain.gain.exponentialRampToValueAtTime(0.0005, now + duration * 0.5);
       overtone.connect(oGain);
       oGain.connect(this.ctx.destination);
       overtone.start(now);
-      overtone.stop(now + duration * 0.6);
+      overtone.stop(now + duration * 0.55);
     }
   }
 
@@ -126,10 +124,10 @@ export class MusicBox {
     if (!this.ctx || this.ctx.state === 'suspended') return;
 
     if (note) {
-      this.#playTone(this.#midiToFreq(note), 1.35, 0.095, 'sine', true);
+      this.#playTone(this.#midiToFreq(note), 1.25, 0.095, 'sine', true);
     }
     if (bassNote) {
-      this.#playTone(this.#midiToFreq(bassNote), 2.3, 0.055, 'triangle', false);
+      this.#playTone(this.#midiToFreq(bassNote), 1.9, 0.048, 'triangle', false);
     }
   }
 }
