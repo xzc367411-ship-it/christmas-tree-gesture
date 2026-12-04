@@ -75,6 +75,8 @@ class ChristmasTreeApp {
     this.morphTarget = 0;
     this.morphProgress = 0;
     this.revealProgress = this.reducedMotion ? 1 : 0; // 0..1 bottom-to-top sketching reveal
+    this.finaleTriggered = this.reducedMotion;
+    this.textRevealProgress = this.reducedMotion ? 1 : 0;
     this.handTargetRotY = 0;
     this.handTargetRotX = 0;
     this.focusCardIndex = 0;
@@ -99,6 +101,7 @@ class ChristmasTreeApp {
     this.#createGifts();
     this.#createSnow();
     this.#createFloorMagic();
+    this.#createGreetingScript();
     this.#createDefaultCards();
     this.#bindUI();
     this.#initGesture();
@@ -129,7 +132,7 @@ class ChristmasTreeApp {
 
     this.camera = new THREE.PerspectiveCamera(46, width / height, 0.1, 260);
     const isPortrait = width / height < 0.85;
-    this.camera.position.set(0, 4.5, isPortrait ? 28.5 : 22.5);
+    this.camera.position.set(0, 5.0, isPortrait ? 30.0 : 24.5);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -148,7 +151,7 @@ class ChristmasTreeApp {
     this.controls.dampingFactor = 0.05;
     this.controls.maxDistance = 46;
     this.controls.minDistance = 8;
-    this.controls.target.set(0, 3.6, 0);
+    this.controls.target.set(0, 4.3, 0);
 
     this.composer = new EffectComposer(this.renderer);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -804,6 +807,90 @@ class ChristmasTreeApp {
     this.worldGroup.add(this.floorGroup);
   }
 
+  #createGreetingScript() {
+    // Sample "Merry Christmas" calligraphy into golden stardust particles
+    const c = document.createElement('canvas');
+    c.width = 1024;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, 1024, 256);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'italic 700 108px "Cinzel", Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Merry Christmas', 512, 128);
+
+    const img = ctx.getImageData(0, 0, 1024, 256).data;
+    const pts = [];
+    const uProgress = [];
+    const phases = [];
+
+    for (let y = 0; y < 256; y += 3) {
+      for (let x = 0; x < 1024; x += 3) {
+        const alpha = img[(y * 1024 + x) * 4 + 3];
+        if (alpha > 90) {
+          const wx = (x / 1024 - 0.5) * 13.5;
+          const wy = (0.5 - y / 256) * 2.8 + 12.35;
+          const wz = (Math.random() - 0.5) * 0.16;
+          pts.push(wx, wy, wz);
+          uProgress.push(x / 1024);
+          phases.push(Math.random() * Math.PI * 2);
+        }
+      }
+    }
+
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+    geom.setAttribute('aProgress', new THREE.Float32BufferAttribute(uProgress, 1));
+    geom.setAttribute('aPhase', new THREE.Float32BufferAttribute(phases, 1));
+
+    this.greetingMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime: { value: 0 },
+        uTextReveal: { value: this.reducedMotion ? 1 : 0 },
+        uColor: { value: THEMES[this.themeIndex].secondary.clone() },
+        uPixelRatio: { value: Math.min(window.devicePixelRatio, 2) },
+      },
+      vertexShader: `
+        attribute float aProgress;
+        attribute float aPhase;
+        uniform float uTime;
+        uniform float uTextReveal;
+        uniform float uPixelRatio;
+        varying float vAlpha;
+
+        void main() {
+          float vis = smoothstep(aProgress - 0.06, aProgress + 0.02, uTextReveal);
+          float penGlow = exp(-pow((aProgress - uTextReveal) * 24.0, 2.0)) * step(0.01, uTextReveal) * (1.0 - smoothstep(0.96, 1.0, uTextReveal));
+          vec3 p = position;
+          p.y += sin(uTime * 1.6 + aPhase) * 0.03;
+
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mv;
+          vAlpha = vis * (0.7 + 0.3 * sin(uTime * 3.0 + aPhase)) + penGlow * 0.8;
+          gl_PointSize = uPixelRatio * (34.0 / -mv.z) * (vis + penGlow * 0.9);
+        }
+      `,
+      fragmentShader: `
+        uniform vec3 uColor;
+        varying float vAlpha;
+        void main() {
+          if (vAlpha < 0.02) discard;
+          float d = distance(gl_PointCoord, vec2(0.5));
+          if (d > 0.5) discard;
+          float a = pow(1.0 - d * 2.0, 2.3) * vAlpha;
+          gl_FragColor = vec4(uColor * 1.25, a * 0.85);
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+
+    this.greetingPoints = new THREE.Points(geom, this.greetingMat);
+    this.scene.add(this.greetingPoints);
+  }
+
   #createDefaultCards() {
     DEFAULT_WISHES.forEach((wish, idx) => {
       const tex = this.#makeWishTexture(wish.title, wish.subtitle, wish.color);
@@ -883,13 +970,13 @@ class ChristmasTreeApp {
     this.worldGroup.add(mesh);
   }
 
-  spawnFirework() {
+  spawnFirework(big = false) {
     const origin = new THREE.Vector3(
-      (Math.random() - 0.5) * 11,
-      5.5 + Math.random() * 6.5,
-      (Math.random() - 0.5) * 8
+      (Math.random() - 0.5) * (big ? 14 : 11),
+      (big ? 7.5 : 5.5) + Math.random() * 6.0,
+      (Math.random() - 0.5) * 8 - (big ? 2 : 0)
     );
-    const count = 150;
+    const count = big ? 280 : 150;
     const positions = new Float32Array(count * 3);
     const velocities = [];
     for (let i = 0; i < count; i++) {
@@ -899,7 +986,7 @@ class ChristmasTreeApp {
 
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
-      const speed = 2.6 + Math.random() * 4.5;
+      const speed = (big ? 4.2 : 2.6) + Math.random() * (big ? 6.2 : 4.5);
       velocities.push(
         new THREE.Vector3(
           Math.sin(phi) * Math.cos(theta) * speed,
@@ -911,10 +998,12 @@ class ChristmasTreeApp {
 
     const geom = new THREE.BufferGeometry();
     geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const theme = THEMES[this.themeIndex];
+    const color = big && Math.random() > 0.45 ? theme.accent : theme.secondary;
     const mat = new THREE.PointsMaterial({
-      color: THEMES[this.themeIndex].secondary,
+      color,
       map: this.softDotTex,
-      size: 0.3,
+      size: big ? 0.42 : 0.3,
       transparent: true,
       opacity: 1,
       blending: THREE.AdditiveBlending,
@@ -922,7 +1011,7 @@ class ChristmasTreeApp {
     });
     const points = new THREE.Points(geom, mat);
     this.scene.add(points);
-    this.fireworks.push({ points, velocities, life: 1.0 });
+    this.fireworks.push({ points, velocities, life: big ? 1.35 : 1.0 });
   }
 
   setMode(mode) {
@@ -954,6 +1043,7 @@ class ChristmasTreeApp {
     this.treeMaterial.uniforms.uAccent.value.copy(theme.accent);
     this.stardustMat.uniforms.uColor.value.copy(theme.secondary);
     this.garlandMat.uniforms.uColor.value.copy(theme.garland);
+    this.greetingMat.uniforms.uColor.value.copy(theme.secondary);
     this.sketchMat.color.copy(theme.secondary);
     this.floorGlowMat.uniforms.uColor.value.copy(theme.secondary);
     this.auroraMaterial.uniforms.uColorA.value.copy(theme.auroraA);
@@ -982,10 +1072,12 @@ class ChristmasTreeApp {
     document.getElementById('replay-btn').addEventListener('click', () => {
       this.setMode('tree');
       this.revealProgress = 0;
+      this.finaleTriggered = false;
+      this.textRevealProgress = 0;
     });
     document.getElementById('firework-btn').addEventListener('click', () => {
-      this.spawnFirework();
-      this.spawnFirework();
+      this.spawnFirework(true);
+      this.spawnFirework(true);
     });
 
     const musicBtn = document.getElementById('music-btn');
@@ -995,21 +1087,19 @@ class ChristmasTreeApp {
       musicBtn.textContent = playing ? '🎵 暂停音乐' : '🎵 音乐盒';
     };
 
-    let musicDismissed = false;
+    // Start "Merry Christmas, Mr. Lawrence" immediately on page open
+    this.musicBox.start();
+    syncMusicUI(true);
+
     musicBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       const playing = this.musicBox.toggle();
-      if (!playing) musicDismissed = true;
       syncMusicUI(playing);
     });
 
-    const autoStartMusic = () => {
-      if (musicDismissed || this.musicBox.playing) return;
-      this.musicBox.start();
-      syncMusicUI(true);
-    };
-    window.addEventListener('pointerdown', autoStartMusic, { once: true });
-    window.addEventListener('keydown', autoStartMusic, { once: true });
+    const resumeAudio = () => this.musicBox.resumeIfNeeded();
+    window.addEventListener('pointerdown', resumeAudio, { once: true });
+    window.addEventListener('keydown', resumeAudio, { once: true });
 
     document.getElementById('photo-upload').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []);
@@ -1081,6 +1171,17 @@ class ChristmasTreeApp {
     if (this.revealProgress < 1) {
       this.revealProgress = Math.min(1, this.revealProgress + dt * 0.21);
     }
+    if (this.revealProgress >= 0.84 && !this.finaleTriggered) {
+      this.finaleTriggered = true;
+      [0, 260, 540, 820, 1100].forEach((delay) => {
+        window.setTimeout(() => this.spawnFirework(true), delay);
+      });
+    }
+    if (this.revealProgress >= 0.86 && this.textRevealProgress < 1) {
+      this.textRevealProgress = Math.min(1, this.textRevealProgress + dt * 0.42);
+    }
+    this.greetingMat.uniforms.uTime.value = elapsed;
+    this.greetingMat.uniforms.uTextReveal.value = this.textRevealProgress;
     const easedReveal = 1 - Math.pow(1 - this.revealProgress, 2.2);
     const sketchT = Math.min(1, this.revealProgress / 0.62);
     const drawCount = Math.floor(sketchT * this.sketchPointCount);
