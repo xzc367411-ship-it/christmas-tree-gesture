@@ -16,8 +16,8 @@
 }
 
 :root {
-  --bg-deep: #04090a;
-  --bg-radial: radial-gradient(circle at 50% 35%, #0c2320 0%, #050b0d 55%, #020406 100%);
+  --bg-deep: #091521;
+  --bg-radial: radial-gradient(ellipse at 50% 32%, #163b42 0%, #0e2230 42%, #091524 75%, #07101c 100%);
   --gold-bright: #ffd97d;
   --gold-warm: #e6b85c;
   --emerald-glow: #38d9a9;
