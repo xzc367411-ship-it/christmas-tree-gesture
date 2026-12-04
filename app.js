@@ -1101,6 +1101,14 @@ class ChristmasTreeApp {
     window.addEventListener('pointerdown', resumeAudio, { once: true });
     window.addEventListener('keydown', resumeAudio, { once: true });
 
+    document.getElementById('audio-upload').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      this.musicBox.loadAudioFile(file);
+      syncMusicUI(true);
+      this.gestureLabel.textContent = `正在播放：${file.name}`;
+    });
+
     document.getElementById('photo-upload').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []);
       if (!files.length) return;

@@ -8,6 +8,8 @@ export class MusicBox {
     this.timer = null;
     this.playing = false;
     this.step = 0;
+    this.audioEl = null;
+    this.audioUrl = null;
 
     // Signature ostinato + main melody in A minor / C major (MIDI notes)
     // D5=74, E5=76, C5=72, G5=79, A4=69, G4=67
@@ -46,7 +48,24 @@ export class MusicBox {
     return this.playing;
   }
 
+  loadAudioFile(file) {
+    if (this.audioUrl) URL.revokeObjectURL(this.audioUrl);
+    this.audioUrl = URL.createObjectURL(file);
+    if (!this.audioEl) {
+      this.audioEl = new Audio();
+      this.audioEl.loop = true;
+    }
+    this.audioEl.src = this.audioUrl;
+    this.stop();
+    this.start();
+  }
+
   start() {
+    if (this.audioEl) {
+      this.playing = true;
+      this.audioEl.play().catch(() => {});
+      return;
+    }
     if (this.playing) {
       if (this.ctx?.state === 'suspended') {
         this.ctx.resume().catch(() => {});
@@ -65,6 +84,10 @@ export class MusicBox {
   }
 
   resumeIfNeeded() {
+    if (this.playing && this.audioEl && this.audioEl.paused) {
+      this.audioEl.play().catch(() => {});
+      return;
+    }
     if (this.playing && this.ctx?.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
@@ -72,6 +95,9 @@ export class MusicBox {
 
   stop() {
     this.playing = false;
+    if (this.audioEl) {
+      this.audioEl.pause();
+    }
     if (this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
