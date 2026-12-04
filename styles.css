@@ -326,8 +326,27 @@
     }
 
     .control-dock {
-      inset-block-end: 12px;
-      border-radius: 16px;
+      inset-block-end: 10px;
+      width: calc(100vw - 20px);
+      max-width: calc(100vw - 20px);
+      flex-wrap: nowrap;
+      justify-content: flex-start;
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+      border-radius: var(--radius-pill);
+      padding: 6px 8px;
+      gap: 6px;
+
+      &::-webkit-scrollbar {
+        display: none;
+      }
+
+      & .btn {
+        padding: 6px 11px;
+        font-size: 0.74rem;
+        flex-shrink: 0;
+      }
     }
   }
 

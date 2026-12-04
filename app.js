@@ -123,7 +123,8 @@ class ChristmasTreeApp {
     const height = window.innerHeight;
 
     this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 260);
-    this.camera.position.set(0, 4.6, 22.5);
+    const isPortrait = width / height < 0.85;
+    this.camera.position.set(0, 4.6, isPortrait ? 28.5 : 22.5);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas: this.canvas,
@@ -906,12 +907,29 @@ class ChristmasTreeApp {
     });
 
     const musicBtn = document.getElementById('music-btn');
-    musicBtn.addEventListener('click', () => {
-      const playing = this.musicBox.toggle();
+    const syncMusicUI = (playing) => {
       musicBtn.classList.toggle('active', playing);
       musicBtn.setAttribute('aria-pressed', String(playing));
       musicBtn.textContent = playing ? '🎵 暂停音乐' : '🎵 音乐盒';
+    };
+
+    musicBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      syncMusicUI(this.musicBox.toggle());
     });
+
+    // Auto-start music on first user interaction (browser autoplay policy)
+    let musicDismissed = false;
+    musicBtn.addEventListener('click', () => {
+      if (!this.musicBox.playing) musicDismissed = true;
+    });
+    const autoStartMusic = () => {
+      if (musicDismissed || this.musicBox.playing) return;
+      this.musicBox.start();
+      syncMusicUI(true);
+    };
+    window.addEventListener('pointerdown', autoStartMusic, { once: true });
+    window.addEventListener('keydown', autoStartMusic, { once: true });
 
     document.getElementById('photo-upload').addEventListener('change', (e) => {
       const files = Array.from(e.target.files || []);
