@@ -1,41 +1,31 @@
 /**
- * Procedural Web Audio synthesizer for "Merry Christmas, Mr. Lawrence"
- * (Ryuichi Sakamoto — Fmaj7 - G - Am7 - Em7 ostinato & main theme).
+ * Warm, low-pass filtered felt-piano & winter chime ambient synthesizer.
+ * Also supports importing any local audio file via loadAudioFile().
  */
 export class MusicBox {
   constructor() {
     this.ctx = null;
+    this.filter = null;
     this.timer = null;
     this.playing = false;
     this.step = 0;
     this.audioEl = null;
     this.audioUrl = null;
 
-    // Signature ostinato + main melody in A minor / C major (MIDI notes)
-    // D5=74, E5=76, C5=72, G5=79, A4=69, G4=67
-    this.melody = [
-      // Section A: Iconic ostinato (Fmaj7 - G - Am7 - Em7)
-      74, 69, 67, 69, 74, 69, 67, 69,
-      74, 69, 67, 69, 74, 69, 67, 69,
-      76, 69, 67, 69, 76, 69, 67, 69,
-      74, 69, 67, 69, 72, 69, 67, 69,
-      // Section B: Soaring theme
-      74, 76, 69, 67, 69, 74, 76, 69,
-      79, 76, 74, 72, 74, 76, 74, 72,
-      76, 69, 67, 69, 76, 74, 72, 69,
-      74, 72, 69, 67, 69, 0, 67, 0,
+    // Gentle, lush winter felt-piano arpeggio (Cmaj7 -> Am7 -> Fmaj7 -> G6)
+    this.arpeggio = [
+      48, 55, 60, 64, 67, 64, 60, 55, // Cmaj7
+      45, 52, 57, 60, 64, 60, 57, 52, // Am7
+      41, 48, 53, 57, 60, 57, 53, 48, // Fmaj7
+      43, 50, 55, 59, 62, 59, 55, 50, // G6
     ];
 
-    // Warm chord root bass (F2 - G2 - A2 - E2)
-    this.bass = [
-      41, 0, 48, 0, 57, 0, 0, 0, // Fmaj7
-      43, 0, 50, 0, 59, 0, 0, 0, // G
-      45, 0, 52, 0, 60, 0, 0, 0, // Am7
-      40, 0, 47, 0, 55, 0, 0, 0, // Em7
-      41, 0, 48, 0, 57, 0, 0, 0, // Fmaj7
-      43, 0, 50, 0, 59, 0, 0, 0, // G
-      45, 0, 52, 0, 60, 0, 0, 0, // Am7
-      40, 0, 47, 0, 55, 0, 0, 0, // Em7
+    // Sparse delicate high bell melody
+    this.chimes = [
+      76, 0, 0, 0, 79, 0, 76, 0,
+      72, 0, 0, 0, 76, 0, 72, 0,
+      69, 0, 0, 0, 72, 0, 76, 0,
+      74, 0, 0, 0, 71, 0, 0, 0,
     ];
   }
 
@@ -75,12 +65,17 @@ export class MusicBox {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx();
+      this.filter = this.ctx.createBiquadFilter();
+      this.filter.type = 'lowpass';
+      this.filter.frequency.value = 1150;
+      this.filter.Q.value = 0.7;
+      this.filter.connect(this.ctx.destination);
     }
     if (this.ctx.state === 'suspended') {
       this.ctx.resume().catch(() => {});
     }
     this.playing = true;
-    this.timer = window.setInterval(() => this.#tick(), 260);
+    this.timer = window.setInterval(() => this.#tick(), 420);
   }
 
   resumeIfNeeded() {
@@ -108,52 +103,39 @@ export class MusicBox {
     return 440 * Math.pow(2, (midi - 69) / 12);
   }
 
-  #playTone(freq, duration, peakGain, type = 'sine', shimmer = true) {
-    if (!this.ctx || this.ctx.state === 'suspended') return;
+  #playSoftNote(freq, duration, peakGain) {
+    if (!this.ctx || !this.filter || this.ctx.state === 'suspended') return;
     const now = this.ctx.currentTime;
 
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
-    osc.type = type;
+    osc.type = 'sine';
     osc.frequency.setValueAtTime(freq, now);
 
-    gain.gain.setValueAtTime(0.0008, now);
-    gain.gain.linearRampToValueAtTime(peakGain, now + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0006, now + duration);
+    // Smooth felt-piano envelope (no harsh click)
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peakGain, now + 0.065);
+    gain.gain.exponentialRampToValueAtTime(0.0004, now + duration);
 
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.filter);
     osc.start(now);
-    osc.stop(now + duration + 0.05);
-
-    if (shimmer) {
-      const overtone = this.ctx.createOscillator();
-      const oGain = this.ctx.createGain();
-      overtone.type = 'triangle';
-      overtone.frequency.setValueAtTime(freq * 2, now);
-      oGain.gain.setValueAtTime(0.0005, now);
-      oGain.gain.linearRampToValueAtTime(peakGain * 0.24, now + 0.015);
-      oGain.gain.exponentialRampToValueAtTime(0.0005, now + duration * 0.5);
-      overtone.connect(oGain);
-      oGain.connect(this.ctx.destination);
-      overtone.start(now);
-      overtone.stop(now + duration * 0.55);
-    }
+    osc.stop(now + duration + 0.08);
   }
 
   #tick() {
-    const idx = this.step % this.melody.length;
-    const note = this.melody[idx];
-    const bassNote = this.bass[idx];
+    const idx = this.step % this.arpeggio.length;
+    const arpNote = this.arpeggio[idx];
+    const chimeNote = this.chimes[idx];
     this.step += 1;
 
     if (!this.ctx || this.ctx.state === 'suspended') return;
 
-    if (note) {
-      this.#playTone(this.#midiToFreq(note), 1.25, 0.095, 'sine', true);
+    if (arpNote) {
+      this.#playSoftNote(this.#midiToFreq(arpNote), 2.1, 0.042);
     }
-    if (bassNote) {
-      this.#playTone(this.#midiToFreq(bassNote), 1.9, 0.048, 'triangle', false);
+    if (chimeNote) {
+      this.#playSoftNote(this.#midiToFreq(chimeNote), 2.8, 0.036);
     }
   }
 }
